@@ -1,6 +1,7 @@
 #include "qemu/osdep.h"
 #include "hw/acpi/acpi_dev_interface.h"
 #include "hw/acpi/acpi_aml_interface.h"
+#include "hw/acpi/pcc.h"
 #include "qemu/module.h"
 #include "qemu/queue.h"
 
@@ -22,6 +23,7 @@ void qbus_build_aml(BusState *bus, Aml *scope)
     }
 }
 
+
 static void register_types(void)
 {
     static const TypeInfo acpi_dev_if_info = {
@@ -34,10 +36,15 @@ static void register_types(void)
         .parent        = TYPE_INTERFACE,
         .class_size = sizeof(AcpiDevAmlIfClass),
     };
-
+    static const TypeInfo acpi_dev_pcc_if_info = {
+        .name          = TYPE_ACPI_DEV_PCC_IF,
+        .parent        = TYPE_INTERFACE,
+        .class_size = sizeof(AcpiDevPccIfClass),
+    };
 
     type_register_static(&acpi_dev_if_info);
     type_register_static(&acpi_dev_aml_if_info);
+    type_register_static(&acpi_dev_pcc_if_info);
 }
 
 type_init(register_types)

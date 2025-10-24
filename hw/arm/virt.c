@@ -91,6 +91,8 @@
 #include "hw/cxl/cxl.h"
 #include "hw/cxl/cxl_host.h"
 #include "qemu/guest-random.h"
+#include "hw/acpi/pcc.h"
+#include "hw/arm/mctp-pcc.h"
 
 static GlobalProperty arm_virt_compat[] = {
     { TYPE_VIRTIO_IOMMU_PCI, "aw-bits", "48" },
@@ -190,6 +192,7 @@ static const MemMapEntry base_memmap[] = {
     [VIRT_ACPI_PCIHP] =         { 0x090c0000, ACPI_PCIHP_SIZE },
     [VIRT_MMIO] =               { 0x0a000000, 0x00000200 },
     /* ...repeating for a total of NUM_VIRTIO_TRANSPORTS, each of that size */
+    [VIRT_PCC] =                { 0x0a008000, 0x00008000 },
     [VIRT_PLATFORM_BUS] =       { 0x0c000000, 0x02000000 },
     [VIRT_SECURE_MEM] =         { 0x0e000000, 0x01000000 },
     [VIRT_PCIE_MMIO] =          { 0x10000000, 0x2eff0000 },
@@ -242,6 +245,7 @@ static const int a15irqmap[] = {
     [VIRT_MMIO] = 16, /* ...to 16 + NUM_VIRTIO_TRANSPORTS - 1 */
     [VIRT_GIC_V2M] = 48, /* ...to 48 + NUM_GICV2M_SPIS - 1 */
     [VIRT_SMMU] = 74,    /* ...to 74 + NUM_SMMU_IRQS - 1 */
+    [VIRT_PCC] = 80 ,  /* and 81 */
     [VIRT_PLATFORM_BUS] = 112, /* ...to 112 + PLATFORM_BUS_NUM_IRQS -1 */
 };
 
@@ -1218,6 +1222,35 @@ static void create_virtio_devices(const VirtMachineState *vms)
         qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
         g_free(nodename);
     }
+}
+
+static void create_pcc_devices(const VirtMachineState *vms)
+{
+    hwaddr base = vms->memmap[VIRT_PCC].base;
+    hwaddr size = vms->memmap[VIRT_PCC].size;
+    int outbox_irq = vms->irqmap[VIRT_PCC];      
+    int inbox_irq = vms->irqmap[VIRT_PCC] + 1;      
+    MachineState *ms = MACHINE(vms);
+    char *nodename;
+    DeviceState * dev;
+
+    dev = qdev_new(TYPE_MCTP_PCC);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, base);
+    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(vms->gic, outbox_irq));
+
+    qemu_irq in_q_irq = qdev_get_gpio_in(vms->gic, inbox_irq);
+    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 1, in_q_irq);
+    nodename = g_strdup_printf("/mctp_pcc@%" PRIx64, base);
+    
+    qemu_fdt_add_subnode(ms->fdt, nodename);
+    qemu_fdt_setprop_string(ms->fdt, nodename, "compatible", TYPE_MCTP_PCC);
+    qemu_fdt_setprop_sized_cells(ms->fdt, nodename, "reg", 2, base, 2, size);
+    qemu_fdt_setprop_cells(ms->fdt, nodename, "interrupts",
+                           GIC_FDT_IRQ_TYPE_SPI, outbox_irq, GIC_FDT_IRQ_FLAGS_LEVEL_HI,
+			   GIC_FDT_IRQ_TYPE_SPI,  inbox_irq, GIC_FDT_IRQ_FLAGS_LEVEL_HI);
+   
+    g_free(nodename);
 }
 
 #define VIRT_FLASH_SECTOR_SIZE (256 * KiB)
@@ -2487,6 +2520,8 @@ static void machvirt_init(MachineState *machine)
      */
     create_virtio_devices(vms);
 
+    fprintf(stderr, "ADAM abooot to create devices\n");
+    create_pcc_devices(vms);
     vms->fw_cfg = create_fw_cfg(vms, &address_space_memory);
     rom_set_fw(vms->fw_cfg);
 

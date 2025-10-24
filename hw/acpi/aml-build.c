@@ -1257,6 +1257,15 @@ Aml *aml_create_field(Aml *srcbuf, Aml *bit_index, Aml *num_bits,
 }
 
 /* ACPI 1.0b: 16.2.5.2 Named Objects Encoding: DefCreateDWordField */
+Aml *aml_create_byte_field(Aml *srcbuf, Aml *index, const char *name)
+{
+    return create_field_common(0x8C /* CreateDWordFieldOp */,
+                               srcbuf, index, name);
+}
+
+
+
+/* ACPI 1.0b: 16.2.5.2 Named Objects Encoding: DefCreateDWordField */
 Aml *aml_create_dword_field(Aml *srcbuf, Aml *index, const char *name)
 {
     return create_field_common(0x8A /* CreateDWordFieldOp */,
@@ -1487,6 +1496,38 @@ Aml *aml_dword_io(AmlMinFixed min_fixed, AmlMaxFixed max_fixed,
                             addr_gran, addr_min, addr_max, addr_trans, len,
                             isa_ranges);
 }
+
+Aml *aml_dword_space(uint8_t resource_type, AmlResourceConsumer resourceConsumer,
+                     AmlMinFixed min_fixed, AmlMaxFixed max_fixed,
+                     AmlDecode dec,
+                     uint8_t type_flags,
+                     uint32_t addr_gran,
+                     uint32_t addr_min, uint32_t addr_max,
+                     uint32_t addr_trans, uint32_t range_len,
+                     uint8_t resource_source_index,
+		     const char * resource_source_name,
+		     const char * descriptor_name )
+{
+    Aml *var = aml_alloc();
+
+    build_append_byte(var->buf, 0x87); /* DWord Address Space Descriptor */
+    /* minimum length since we do not encode optional fields */
+    build_append_byte(var->buf, 24);
+    build_append_byte(var->buf, 0x0);
+
+    aml_append(var,
+        aml_as_desc_header(resource_type, min_fixed, max_fixed, dec, type_flags));
+    build_append_int_noprefix(var->buf, addr_gran, sizeof(addr_gran));
+    build_append_int_noprefix(var->buf, addr_min, sizeof(addr_min));
+    build_append_int_noprefix(var->buf, addr_max, sizeof(addr_max));
+    build_append_int_noprefix(var->buf, addr_trans, sizeof(addr_trans));
+    build_append_int_noprefix(var->buf, range_len, sizeof(range_len));
+    build_append_byte(var->buf, 0x0);
+
+    return var;
+
+}
+
 
 /*
  * ACPI 1.0b: 6.4.3.5.4 ASL Macros for DWORD Address Space Descriptor

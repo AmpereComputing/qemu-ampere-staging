@@ -62,6 +62,8 @@
 #include "hw/acpi/viot.h"
 #include "hw/virtio/virtio-acpi.h"
 #include "target/arm/multiprocessing.h"
+#include "stdio.h"
+#include "hw/acpi/pcc.h"
 
 #define ARM_SPI_BASE 32
 
@@ -896,6 +898,67 @@ static void build_fadt_rev6(GArray *table_data, BIOSLinker *linker,
     build_fadt(table_data, linker, &fadt, vms->oem_id, vms->oem_table_id);
 }
 
+/*
+ * ACPI Platform Communication Channel Table (PCCT)
+ */
+static void
+build_pcct(GArray *table_data, BIOSLinker *linker, GArray *table_offsets,
+           const char *oem_id, const char *oem_table_id)
+{
+    const char  *_oem_id = "Ampere";
+    const char  *_oem_table_id =  "AC04_1";
+
+    AcpiTable table = { .sig = "PCCT", .rev = 1,
+                        .oem_id = _oem_id, .oem_table_id = _oem_table_id };
+
+    Aml *signature  = init_aml_allocator();
+    acpi_table_begin(&table, table_data);
+    g_array_append_vals(table_data, signature->buf->data, signature->buf->len);
+    build_append_int_noprefix(table_data, 1, 4);   /* Flags */
+    build_append_int_noprefix(table_data, 0, 8);   /* Reserved */
+    BusState * sb = sysbus_get_default();
+    BusChild * kid;
+    QTAILQ_FOREACH(kid, &sb->children, sibling) {
+	DeviceState * dev = kid->child;
+        call_dev_pcc_func(dev, table_data);
+    }
+
+    acpi_table_end(linker, &table);
+    free_aml_allocator();
+ }
+
+/*
+ * ACPI same stuff different table (SSDT)
+ */
+static void
+build_ssdt(GArray *table_data, BIOSLinker *linker, GArray *table_offsets,
+           const char *oem_id, const char *oem_table_id)
+{
+    Aml *scope, *ssdt;
+    const char  *_oem_id = "Ampere";
+    const char  *_oem_table_id =  "AC04_1";
+
+
+    ssdt = init_aml_allocator();
+
+    AcpiTable table = { .sig = "SSDT", .rev = 1,
+                        .oem_id = _oem_id, .oem_table_id = _oem_table_id };
+    acpi_table_begin(&table, table_data);
+    scope = aml_scope("\\_SB");
+    BusState * sb = sysbus_get_default();
+    BusChild * kid;
+    QTAILQ_FOREACH(kid, &sb->children, sibling) {
+	DeviceState * child = kid->child;
+        call_dev_ssd_func(child, scope);
+    }
+    aml_append(ssdt, scope);
+    g_array_append_vals(table_data, ssdt->buf->data, ssdt->buf->len);
+    acpi_table_end(linker, &table);
+    free_aml_allocator();
+
+ }
+
+
 /* DSDT */
 static void
 build_dsdt(GArray *table_data, BIOSLinker *linker, VirtMachineState *vms)
@@ -958,7 +1021,6 @@ build_dsdt(GArray *table_data, BIOSLinker *linker, VirtMachineState *vms)
 #ifdef CONFIG_TPM
     acpi_dsdt_add_tpm(scope, vms);
 #endif
-
     aml_append(dsdt, scope);
 
     pci0_scope = aml_scope("\\_SB.PCI0");
@@ -1119,10 +1181,25 @@ void virt_acpi_build(VirtMachineState *vms, AcpiBuildTables *tables)
                    vms->oem_id, vms->oem_table_id);
     }
 
+    acpi_add_table(table_offsets, tables_blob);
+    build_pcct(tables_blob, tables->linker, table_offsets, vms->oem_id,
+               vms->oem_table_id);
+
+    acpi_add_table(table_offsets, tables_blob);
+
+
+    build_ssdt(tables_blob, tables->linker, table_offsets, vms->oem_id,
+               vms->oem_table_id);
+
+
+
     /* XSDT is pointed to by RSDP */
     xsdt = tables_blob->len;
     build_xsdt(tables_blob, tables->linker, table_offsets, vms->oem_id,
                vms->oem_table_id);
+
+
+
 
     /* RSDP is in FSEG memory, so allocate it separately */
     {

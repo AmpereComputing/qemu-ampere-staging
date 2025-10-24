@@ -28,6 +28,8 @@ acpi_ss.add(when: 'CONFIG_ACPI_ICH9', if_true: files('ich9.c', 'ich9_tco.c', 'ic
 acpi_ss.add(when: 'CONFIG_ACPI_ERST', if_true: files('erst.c'))
 acpi_ss.add(when: 'CONFIG_IPMI', if_true: files('ipmi.c'), if_false: files('ipmi-stub.c'))
 acpi_ss.add(when: 'CONFIG_PC', if_false: files('acpi-x86-stub.c'))
+#acpi_ss.add(when: 'CONFIG_PCCT', if_true: files('pcct-build.c'))
+acpi_ss.add(files('pcct-build.c'))
 if have_tpm
   acpi_ss.add(files('tpm.c'))
 endif

@@ -205,6 +205,12 @@ typedef enum {
 } AmlPinConfig;
 
 typedef enum {
+    AML_RESOURCE_CONSUMER = 0,
+    AML_RESOURCE_PRODUCER = 1,
+} AmlResourceConsumer;
+
+
+typedef enum {
     MEM_AFFINITY_NOFLAGS      = 0,
     MEM_AFFINITY_ENABLED      = (1 << 0),
     MEM_AFFINITY_HOTPLUGGABLE = (1 << 1),
@@ -372,6 +378,16 @@ Aml *aml_dword_memory(AmlDecode dec, AmlMinFixed min_fixed,
                       uint32_t addr_gran, uint32_t addr_min,
                       uint32_t addr_max, uint32_t addr_trans,
                       uint32_t len);
+Aml *aml_dword_space(uint8_t resource_type, AmlResourceConsumer resourceConsumer,
+                     AmlMinFixed min_fixed, AmlMaxFixed max_fixed,
+                     AmlDecode dec,
+                     uint8_t type_flags,
+                     uint32_t addr_gran,
+                     uint32_t addr_min, uint32_t addr_max,
+                     uint32_t addr_trans, uint32_t range_len,
+                     uint8_t resource_source_index,
+		     const char * resource_source_name,
+		     const char * descriptor_name );
 Aml *aml_qword_memory(AmlDecode dec, AmlMinFixed min_fixed,
                       AmlMaxFixed max_fixed, AmlCacheable cacheable,
                       AmlReadAndWrite read_and_write,
@@ -401,6 +417,7 @@ Aml *aml_release(Aml *mutex);
 Aml *aml_alias(const char *source_object, const char *alias_object);
 Aml *aml_create_field(Aml *srcbuf, Aml *bit_index, Aml *num_bits,
                       const char *name);
+Aml *aml_create_byte_field(Aml *srcbuf, Aml *index, const char *name);
 Aml *aml_create_dword_field(Aml *srcbuf, Aml *index, const char *name);
 Aml *aml_create_qword_field(Aml *srcbuf, Aml *index, const char *name);
 Aml *aml_varpackage(uint32_t num_elements);
@@ -508,4 +525,5 @@ void build_tpm2(GArray *table_data, BIOSLinker *linker, GArray *tcpalog,
 void build_spcr(GArray *table_data, BIOSLinker *linker,
                 const AcpiSpcrData *f, const uint8_t rev,
                 const char *oem_id, const char *oem_table_id, const char *name);
+
 #endif
